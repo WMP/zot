@@ -4,6 +4,7 @@ package sync
 
 import (
 	"context"
+	cryptotls "crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -948,6 +949,13 @@ func newClient(opts syncconf.RegistryConfig, credentials syncconf.CredentialsFil
 	// (DialContext: 30s, TLSHandshakeTimeout: 10s).
 	// regclient uses DefaultTransport internally if no custom transport is provided, so this ensures compatibility.
 	transport := http.DefaultTransport.(*http.Transport).Clone() //nolint: forcetypeassert
+
+	// When blob streaming is enabled, force HTTP/1.1 to avoid HTTP/2 stream-level failures
+	// (INTERNAL_ERROR) that can occur during large blob transfers over multiplexed connections.
+	if opts.Stream {
+		transport.TLSNextProto = make(map[string]func(string, *cryptotls.Conn) http.RoundTripper)
+		transport.ForceAttemptHTTP2 = false
+	}
 
 	// ResponseHeaderTimeout: prevents hanging when server connects but doesn't send headers.
 	// Set programmatically in root.go. This timeout applies only to waiting for response headers
